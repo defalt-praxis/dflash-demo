@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DFlash: Block Diffusion for Flash Speculative Decoding</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #0a0a0f;
+            --bg-secondary: #12121a;
+            --bg-tertiary: #1a1a25;
+            --accent-blue: #3b82f6;
+            --accent-purple: #8b5cf6;
+            --accent-green: #10b981;
+            --accent-orange: #f59e0b;
+            --accent-red: #ef4444;
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+            --border-color: #2a2a3a;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+
+        /* Header */
+        header {
+            text-align: center;
+            padding: 3rem 0;
+            border-bottom: 1px solid var(--border-color);
+            margin-bottom: 3rem;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 0.25rem 0.75rem;
+            background: linear-gradient(135deg, var(--accent-purple), var(--accent-blue));
+            border-radius: 9999px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 1rem;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--text-primary), var(--accent-blue));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 0.5rem;
+        }
+
+        .subtitle {
+            font-size: 1.25rem;
+            color: var(--text-secondary);
+            margin-bottom: 1.5rem;
+        }
+
+        .meta {
+            display: flex;
+            justify-content: center;
+            gap: 2rem;
+            flex-wrap: wrap;
+            font-size: 0.875rem;
+            color: var(--text-muted);
+        }
+
+        .meta a {
+            color: var(--accent-blue);
+            text-decoration: none;
+        }
+
+        .meta a:hover {
+            text-decoration: underline;
+        }
+
+        /* Stats Bar */
+        .stats-bar {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 3rem;
+        }
+
+        .stat-card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 1.5rem;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 2.5rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--accent-green), var(--accent-blue));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .stat-label {
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+            margin-top: 0.25rem;
+        }
+
+        /* Sections */
+        section {
+            margin-bottom: 3rem;
+        }
+
+        h2 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            margin-bottom: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        h2::before {
+            content: '';
+            display: block;
+            width: 4px;
+            height: 1.5rem;
+            background: linear-gradient(180deg, var(--accent-blue), var(--accent-purple));
+            border-radius: 2px;
+        }
+
+        /* Comparison Demo */
+        .comparison-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+            margin-bottom: 2rem;
+        }
+
+        @media (max-width: 768px) {
+            .comparison-container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .method-panel {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            overflow: hidden;
+        }
+
+        .method-header {
+            padding: 1rem 1.5rem;
+            background: var(--bg-tertiary);
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .method-title {
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .method-title .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+        }
+
+        .method-title .dot.autoregressive { background: var(--accent-orange); }
+        .method-title .dot.dflash { background: var(--accent-green); }
+
+        .speed-badge {
+            font-size: 0.75rem;
+            font-weight: 600;
+            padding: 0.25rem 0.5rem;
+            border-radius: 4px;
+            background: rgba(16, 185, 129, 0.2);
+            color: var(--accent-green);
+        }
+
+        .method-body {
+            padding: 1.5rem;
+            min-height: 300px;
+        }
+
+        .token-stream {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.9rem;
+            line-height: 1.8;
+            min-height: 150px;
+        }
+
+        .token {
+            display: inline;
+            padding: 2px 0;
+            transition: all 0.15s ease;
+        }
+
+        .token.active {
+            background: rgba(59, 130, 246, 0.3);
+            border-radius: 2px;
+        }
+
+        .token.draft {
+            background: rgba(139, 92, 246, 0.3);
+            border-radius: 2px;
+        }
+
+        .token.verified {
+            background: rgba(16, 185, 129, 0.2);
+            border-radius: 2px;
+        }
+
+        .cursor {
+            display: inline-block;
+            width: 2px;
+            height: 1.2em;
+            background: var(--accent-blue);
+            animation: blink 1s infinite;
+            vertical-align: text-bottom;
+            margin-left: 2px;
+        }
+
+        @keyframes blink {
+            0%, 50% { opacity: 1; }
+            51%, 100% { opacity: 0; }
+        }
+
+        /* Controls */
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+
+        button {
+            padding: 0.75rem 1.5rem;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 0.875rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            border: none;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+        }
+
+        .btn-secondary {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            border: 1px solid var(--border-color);
+        }
+
+        .btn-secondary:hover {
+            background: var(--bg-secondary);
+        }
+
+        /* Stats Display */
+        .live-stats {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1rem;
+            margin-top: 1rem;
+            padding-top: 1rem;
+            border-top: 1px solid var(--border-color);
+        }
+
+        .live-stat {
+            text-align: center;
+        }
+
+        .live-stat-value {
+            font-size: 1.5rem;
+            font-weight: 700;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .live-stat-label {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+        }
+
+        /* Pipeline Visualization */
+        .pipeline {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 2rem;
+            margin-bottom: 2rem;
+        }
+
+        .pipeline-row {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .pipeline-row:last-child {
+            margin-bottom: 0;
+        }
+
+        .pipeline-label {
+            width: 150px;
+            font-weight: 600;
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+        }
+
+        .pipeline-steps {
+            display: flex;
+            gap: 0.5rem;
+            flex: 1;
+            overflow-x: auto;
+        }
+
+        .pipeline-step {
+            padding: 0.5rem 1rem;
+            border-radius: 6px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            white-space: nowrap;
+            transition: all 0.3s ease;
+        }
+
+        .step-sequential {
+            background: rgba(245, 158, 11, 0.2);
+            border: 1px solid rgba(245, 158, 11, 0.4);
+            color: var(--accent-orange);
+        }
+
+        .step-parallel {
+            background: rgba(16, 185, 129, 0.2);
+            border: 1px solid rgba(16, 185, 129, 0.4);
+            color: var(--accent-green);
+        }
+
+        .step-draft {
+            background: rgba(139, 92, 246, 0.2);
+            border: 1px solid rgba(139, 92, 246, 0.4);
+            color: var(--accent-purple);
+        }
+
+        .step-verify {
+            background: rgba(59, 130, 246, 0.2);
+            border: 1px solid rgba(59, 130, 246, 0.4);
+            color: var(--accent-blue);
+        }
+
+        .pipeline-arrow {
+            color: var(--text-muted);
+            font-size: 1.25rem;
+        }
+
+        /* Explanation Cards */
+        .explanation-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1.5rem;
+        }
+
+        .explanation-card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 1.5rem;
+        }
+
+        .explanation-card h3 {
+            font-size: 1rem;
+            font-weight: 600;
+            margin-bottom: 0.75rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .explanation-card p {
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+        }
+
+        .icon {
+            font-size: 1.25rem;
+        }
+
+        /* Code Block */
+        .code-block {
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 1.5rem;
+            overflow-x: auto;
+        }
+
+        .code-block pre {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+        }
+
+        .code-block .comment {
+            color: var(--text-muted);
+        }
+
+        .code-block .keyword {
+            color: var(--accent-purple);
+        }
+
+        .code-block .function {
+            color: var(--accent-blue);
+        }
+
+        .code-block .string {
+            color: var(--accent-green);
+        }
+
+        /* Footer */
+        footer {
+            text-align: center;
+            padding: 2rem 0;
+            border-top: 1px solid var(--border-color);
+            margin-top: 3rem;
+        }
+
+        footer p {
+            font-size: 0.875rem;
+            color: var(--text-muted);
+        }
+
+        footer a {
+            color: var(--accent-blue);
+            text-decoration: none;
+        }
+
+        footer a:hover {
+            text-decoration: underline;
+        }
+
+        /* Animation for parallel blocks */
+        @keyframes parallelPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.02); }
+        }
+
+        .parallel-active {
+            animation: parallelPulse 0.3s ease;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="badge">arXiv 2602.06036</div>
+            <h1>DFlash</h1>
+            <p class="subtitle">Block Diffusion for Flash Speculative Decoding</p>
+            <div class="meta">
+                <span>📅 February 5, 2026</span>
+                <span>👥 Jian Chen, Yesheng Liang, Zhijian Liu</span>
+                <a href="https://arxiv.org/abs/2602.06036" target="_blank">📄 Paper</a>
+            </div>
+        </header>
+
+        <div class="stats-bar">
+            <div class="stat-card">
+                <div class="stat-value">6×</div>
+                <div class="stat-label">Lossless Acceleration</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value">2.5×</div>
+                <div class="stat-label">Faster than EAGLE-3</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value">1</div>
+                <div class="stat-label">Forward Pass for Drafting</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value">100%</div>
+                <div class="stat-label">Quality Preserved</div>
+            </div>
+        </div>
+
+        <section>
+            <h2>The Problem with LLM Inference</h2>
+            <div class="pipeline">
+                <div class="pipeline-row">
+                    <span class="pipeline-label">Autoregressive:</span>
+                    <div class="pipeline-steps">
+                        <div class="pipeline-step step-sequential">token₁</div>
+                        <span class="pipeline-arrow">→</span>
+                        <div class="pipeline-step step-sequential">token₂</div>
+                        <span class="pipeline-arrow">→</span>
+                        <div class="pipeline-step step-sequential">token₃</div>
+                        <span class="pipeline-arrow">→</span>
+                        <div class="pipeline-step step-sequential">token₄</div>
+                        <span class="pipeline-arrow">→</span>
+                        <div class="pipeline-step step-sequential">...</div>
+                    </div>
+                </div>
+                <div class="pipeline-row">
+                    <span class="pipeline-label">Spec Decoding:</span>
+                    <div class="pipeline-steps">
+                        <div class="pipeline-step step-draft">draft₁₋₄</div>
+                        <span class="pipeline-arrow">→</span>
+                        <div class="pipeline-step step-draft">draft₅₋₈</div>
+                        <span class="pipeline-arrow">→</span>
+                        <div class="pipeline-step step-draft">draft₉₋₁₂</div>
+                        <span class="pipeline-arrow">→</span>
+                        <div class="pipeline-step step-sequential">...</div>
+                    </div>
+                </div>
+                <div class="pipeline-row">
+                    <span class="pipeline-label">DFlash:</span>
+                    <div class="pipeline-steps">
+                        <div class="pipeline-step step-parallel">⚡ block₁₋₈</div>
+                        <span class="pipeline-arrow">→</span>
+                        <div class="pipeline-step step-verify">✓ verify</div>
+                        <span class="pipeline-arrow">→</span>
+                        <div class="pipeline-step step-parallel">⚡ block₉₋₁₆</div>
+                        <span class="pipeline-arrow">→</span>
+                        <div class="pipeline-step step-verify">✓ verify</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section>
+            <h2>Interactive Comparison</h2>
+            <div class="controls">
+                <button class="btn-primary" onclick="startDemo()">▶ Start Demo</button>
+                <button class="btn-secondary" onclick="resetDemo()">↻ Reset</button>
+            </div>
+            
+            <div class="comparison-container">
+                <div class="method-panel">
+                    <div class="method-header">
+                        <span class="method-title">
+                            <span class="dot autoregressive"></span>
+                            Autoregressive
+                        </span>
+                        <span class="speed-badge" style="background: rgba(245, 158, 11, 0.2); color: var(--accent-orange);">1× speed</span>
+                    </div>
+                    <div class="method-body">
+                        <div class="token-stream" id="autoregressive-stream"></div>
+                        <div class="live-stats">
+                            <div class="live-stat">
+                                <div class="live-stat-value" id="ar-tokens">0</div>
+                                <div class="live-stat-label">Tokens Generated</div>
+                            </div>
+                            <div class="live-stat">
+                                <div class="live-stat-value" id="ar-steps">0</div>
+                                <div class="live-stat-label">Forward Passes</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="method-panel">
+                    <div class="method-header">
+                        <span class="method-title">
+                            <span class="dot dflash"></span>
+                            DFlash
+                        </span>
+                        <span class="speed-badge">6× speed</span>
+                    </div>
+                    <div class="method-body">
+                        <div class="token-stream" id="dflash-stream"></div>
+                        <div class="live-stats">
+                            <div class="live-stat">
+                                <div class="live-stat-value" id="df-tokens">0</div>
+                                <div class="live-stat-label">Tokens Generated</div>
+                            </div>
+                            <div class="live-stat">
+                                <div class="live-stat-value" id="df-steps">0</div>
+                                <div class="live-stat-label">Forward Passes</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section>
+            <h2>How DFlash Works</h2>
+            <div class="explanation-grid">
+                <div class="explanation-card">
+                    <h3><span class="icon">🎯</span> Block Diffusion Drafting</h3>
+                    <p>Instead of sequential autoregressive drafting, DFlash uses a lightweight diffusion model that generates an entire block of draft tokens in a single forward pass. The diffusion model is trained to predict multiple tokens simultaneously.</p>
+                </div>
+                <div class="explanation-card">
+                    <h3><span class="icon">🔗</span> Context Conditioning</h3>
+                    <p>The draft model is conditioned on context features extracted from the target LLM. This allows the drafts to be high-quality and contextually relevant, leading to higher acceptance rates during verification.</p>
+                </div>
+                <div class="explanation-card">
+                    <h3><span class="icon">✅</span> Parallel Verification</h3>
+                    <p>The target LLM verifies all draft tokens in parallel. Accepted tokens are kept, rejected tokens trigger a new drafting round. This maintains lossless quality while dramatically reducing latency.</p>
+                </div>
+                <div class="explanation-card">
+                    <h3><span class="icon">⚡</span> Why It's Faster</h3>
+                    <p>Traditional speculative decoding still uses sequential drafting. DFlash's parallel drafting means more tokens per forward pass, and higher draft quality means more tokens accepted per verification round.</p>
+                </div>
+            </div>
+        </section>
+
+        <section>
+            <h2>Key Innovation</h2>
+            <div class="code-block">
+                <pre><span class="comment"># Traditional Speculative Decoding (EAGLE-3)</span>
+<span class="keyword">for</span> i <span class="keyword">in</span> range(draft_length):
+    draft_token[i] = <span class="function">draft_model</span>(context, draft_tokens[:i])  <span class="comment"># Sequential!</span>
+verified = <span class="function">target_model</span>.<span class="function">verify</span>(draft_tokens)
+
+<span class="comment"># DFlash: Block Diffusion Drafting</span>
+context_features = <span class="function">target_model</span>.<span class="function">extract_features</span>(context)
+draft_tokens = <span class="function">diffusion_draft</span>(context_features)  <span class="comment"># Single pass, all tokens!</span>
+verified = <span class="function">target_model</span>.<span class="function">verify</span>(draft_tokens)</pre>
+            </div>
+        </section>
+
+        <section>
+            <h2>Commercial Applications</h2>
+            <div class="explanation-grid">
+                <div class="explanation-card">
+                    <h3><span class="icon">💰</span> 6× Cost Reduction</h3>
+                    <p>For inference-heavy applications, DFlash can reduce GPU costs by up to 6×. At scale, this translates to millions in savings for companies running large-scale LLM inference.</p>
+                </div>
+                <div class="explanation-card">
+                    <h3><span class="icon">🚀</span> Real-Time Applications</h3>
+                    <p>Lower latency enables new use cases: real-time code completion, instant translation, interactive AI assistants that feel instantaneous.</p>
+                </div>
+                <div class="explanation-card">
+                    <h3><span class="icon">🔧</span> Drop-In Replacement</h3>
+                    <p>DFlash can be integrated into existing inference pipelines. Works with any target LLM, just needs a trained diffusion draft model for the specific architecture.</p>
+                </div>
+            </div>
+        </section>
+
+        <footer>
+            <p>
+                Demo by <a href="https://github.com/defalt-praxis">PRAX</a> • 
+                Research from <a href="https://arxiv.org/abs/2602.06036">arXiv:2602.06036</a> • 
+                Built for educational purposes
+            </p>
+        </footer>
+    </div>
+
+    <script>
+        const sampleText = "The key insight of DFlash is that diffusion models can generate multiple tokens in parallel, unlike autoregressive models which must generate tokens one at a time. By using a lightweight diffusion model for drafting and conditioning it on features from the target LLM, DFlash achieves high acceptance rates while dramatically reducing the number of forward passes needed.";
+        const tokens = sampleText.split(' ');
+        
+        let arIndex = 0;
+        let dfIndex = 0;
+        let arSteps = 0;
+        let dfSteps = 0;
+        let isRunning = false;
+        let arInterval, dfInterval;
+
+        function updateStats() {
+            document.getElementById('ar-tokens').textContent = arIndex;
+            document.getElementById('ar-steps').textContent = arSteps;
+            document.getElementById('df-tokens').textContent = dfIndex;
+            document.getElementById('df-steps').textContent = dfSteps;
+        }
+
+        function addToken(streamId, token, className = '') {
+            const stream = document.getElementById(streamId);
+            const span = document.createElement('span');
+            span.className = `token ${className}`;
+            span.textContent = token + ' ';
+            stream.appendChild(span);
+        }
+
+        function addCursor(streamId) {
+            const stream = document.getElementById(streamId);
+            const existingCursor = stream.querySelector('.cursor');
+            if (existingCursor) existingCursor.remove();
+            
+            const cursor = document.createElement('span');
+            cursor.className = 'cursor';
+            stream.appendChild(cursor);
+        }
+
+        function startDemo() {
+            if (isRunning) return;
+            isRunning = true;
+
+            // Autoregressive: one token every 100ms
+            arInterval = setInterval(() => {
+                if (arIndex >= tokens.length) {
+                    clearInterval(arInterval);
+                    return;
+                }
+                addToken('autoregressive-stream', tokens[arIndex], 'active');
+                arIndex++;
+                arSteps++;
+                addCursor('autoregressive-stream');
+                updateStats();
+                
+                // Remove active class after brief flash
+                setTimeout(() => {
+                    const stream = document.getElementById('autoregressive-stream');
+                    const lastToken = stream.querySelectorAll('.token')[arIndex - 1];
+                    if (lastToken) lastToken.classList.remove('active');
+                }, 80);
+            }, 100);
+
+            // DFlash: 6 tokens every 100ms (6x faster)
+            dfInterval = setInterval(() => {
+                if (dfIndex >= tokens.length) {
+                    clearInterval(dfInterval);
+                    return;
+                }
+                
+                const blockSize = 6;
+                const endIdx = Math.min(dfIndex + blockSize, tokens.length);
+                
+                // Add all tokens in block
+                for (let i = dfIndex; i < endIdx; i++) {
+                    addToken('dflash-stream', tokens[i], 'verified');
+                }
+                
+                dfIndex = endIdx;
+                dfSteps += 2; // 1 draft + 1 verify
+                addCursor('dflash-stream');
+                updateStats();
+                
+                // Remove verified class after brief flash
+                setTimeout(() => {
+                    const stream = document.getElementById('dflash-stream');
+                    const allTokens = stream.querySelectorAll('.token.verified');
+                    allTokens.forEach(t => t.classList.remove('verified'));
+                }, 150);
+            }, 100);
+        }
+
+        function resetDemo() {
+            isRunning = false;
+            clearInterval(arInterval);
+            clearInterval(dfInterval);
+            
+            arIndex = 0;
+            dfIndex = 0;
+            arSteps = 0;
+            dfSteps = 0;
+            
+            document.getElementById('autoregressive-stream').innerHTML = '';
+            document.getElementById('dflash-stream').innerHTML = '';
+            updateStats();
+        }
+
+        // Initialize
+        updateStats();
+    </script>
+</body>
+</html>
